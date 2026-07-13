@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calendar with Events</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      padding: 20px;
+    }
+
+    .app {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+      width: 100%;
+      max-width: 800px;
+    }
+
+    .calendar {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      padding: 24px;
+      width: 100%;
+      max-width: 420px;
+    }
+
+    .calendar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .calendar-header h2 {
+      font-size: 1.3rem;
+      font-weight: 600;
+      color: #333;
+    }
+
+    .nav-btn {
+      background: #667eea;
+      color: #fff;
+      border: none;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
+
+    .nav-btn:hover { background: #5a6fd6; }
+
+    /* NEW: quick jump controls */
+    .jump-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+
+    .jump-controls select,
+    .jump-controls input[type="number"],
+    .jump-controls input[type="date"] {
+      padding: 8px 10px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    .jump-controls select:focus,
+    .jump-controls input:focus {
+      border-color: #667eea;
+    }
+
+    .jump-controls input[type="number"] {
+      width: 80px;
+    }
+
+    .jump-btn, .today-btn {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .jump-btn {
+      background: #667eea;
+      color: #fff;
+    }
+
+    .jump-btn:hover { background: #5a6fd6; }
+
+    .today-btn {
+      background: #f0f0f0;
+      color: #333;
+    }
+
+    .today-btn:hover { background: #e0e0e0; }
+
+    .jump-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      width: 100%;
+      align-items: center;
+    }
+
+    .jump-label {
+      font-size: 0.75rem;
+      color: #888;
+      font-weight: 600;
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    .weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .weekdays span {
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #888;
+      padding: 8px 0;
+    }
+
+    .days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+
+    .day {
+      aspect-ratio: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.9rem;
+      border-radius: 50%;
+      cursor: pointer;
+      color: #333;
+      position: relative;
+    }
+
+    .day:hover:not(.other-month) { background: #f0f0f0; }
+
+    .day.today {
+      background: #667eea;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .day.selected {
+      outline: 3px solid #764ba2;
+      outline-offset: -3px;
+      font-weight: 600;
+    }
+
+    .day.other-month { color: #ccc; cursor: default; }
+
+    .event-dots {
+      display: flex;
+      gap: 2px;
+      position: absolute;
+      bottom: 5px;
+    }
+
+    .event-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+    }
+
+    .events-panel {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      padding: 24px;
+      width: 100%;
+      max-width: 320px;
+    }
+
+    .events-panel h3 {
+      font-size: 1.1rem;
+      color: #333;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid #f0f0f0;
+    }
+
+    .no-date {
+      color: #999;
+      font-size: 0.9rem;
+      text-align: center;
+      margin-top: 40px;
+    }
+
+    .event-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .event-form input,
+    .event-form select {
+      padding: 10px 12px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    .event-form input:focus,
+    .event-form select:focus { border-color: #667eea; }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: #555;
+    }
+
+    .event-form button {
+      background: #667eea;
+      color: #fff;
+      border: none;
+      padding: 10px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .event-form button:hover { background: #5a6fd6; }
+
+    .event-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .event-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f8f9ff;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border-left: 4px solid #667eea;
+    }
+
+    .event-item .info { flex: 1; }
+
+    .event-item .title {
+      font-size: 0.9rem;
+      color: #333;
+      display: block;
+    }
+
+    .event-item .meta {
+      font-size: 0.75rem;
+      color: #888;
+      margin-top: 2px;
+    }
+
+    .event-item button {
+      background: none;
+      border: none;
+      color: #e74c3c;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 0 4px;
+    }
+
+    .backup-btns {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 16px;
+      border-top: 2px solid #f0f0f0;
+    }
+
+    .backup-btns button {
+      flex: 1;
+      min-width: 100px;
+      padding: 8px;
+      border: 2px solid #667eea;
+      background: #fff;
+      color: #667eea;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .backup-btns button:hover {
+      background: #667eea;
+      color: #fff;
+    }
+
+    #importFile { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="calendar">
+      <div class="calendar-header">
+        <button class="nav-btn" id="prevBtn">&#8249;</button>
+        <h2 id="monthYear"></h2>
+        <button class="nav-btn" id="nextBtn">&#8250;</button>
+      </div>
+
+      <!-- NEW: jump to any month/year or specific date -->
+      <div class="jump-controls">
+        <div class="jump-row">
+          <select id="monthSelect"></select>
+          <input type="number" id="yearInput" min="1900" max="2100" />
+          <button class="jump-btn" id="goBtn">Go</button>
+          <button class="today-btn" id="todayBtn">Today</button>
+        </div>
+        <div class="jump-row">
+          <span class="jump-label">Or jump straight to a date:</span>
+          <input type="date" id="datePicker" />
+          <button class="jump-btn" id="dateGoBtn">Go to date</button>
+        </div>
+      </div>
+
+      <div class="weekdays">
+        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span>
+        <span>Thu</span><span>Fri</span><span>Sat</span>
+      </div>
+      <div class="days" id="daysGrid"></div>
+    </div>
+
+    <div class="events-panel">
+      <h3 id="selectedDateTitle">Select a day</h3>
+      <p class="no-date" id="noDateMsg">Click a day to add or view events</p>
+
+      <div id="eventFormWrap" style="display: none;">
+        <form class="event-form" id="eventForm">
+          <input type="text" id="eventInput" placeholder="e.g. Cousin's birthday" maxlength="100" required />
+          <select id="eventType">
+            <option value="birthday">🎂 Birthday</option>
+            <option value="meeting">📅 Meeting</option>
+            <option value="reminder">🔔 Reminder</option>
+            <option value="other">📌 Other</option>
+          </select>
+          <label class="checkbox-row">
+            <input type="checkbox" id="yearlyCheck" />
+            Repeat every year (for birthdays)
+          </label>
+          <button type="submit">Add Event</button>
+        </form>
+
+        <ul class="event-list" id="eventList"></ul>
+
+        <div class="backup-btns">
+          <button type="button" id="exportBtn">Export</button>
+          <button type="button" id="importBtn">Import</button>
+          <input type="file" id="importFile" accept=".json" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const COLORS = {
+      birthday: "#e74c3c",
+      meeting: "#3498db",
+      reminder: "#f39c12",
+      other: "#9b59b6"
+    };
+
+    const monthNames = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ];
+
+    const today = new Date();
+    let currentMonth = today.getMonth();
+    let currentYear = today.getFullYear();
+    let selectedDate = null;
+    let events = JSON.parse(localStorage.getItem("calendarEvents") || "[]");
+
+    const monthYearEl = document.getElementById("monthYear");
+    const daysGrid = document.getElementById("daysGrid");
+    const monthSelect = document.getElementById("monthSelect");
+    const yearInput = document.getElementById("yearInput");
+    const datePicker = document.getElementById("datePicker");
+    const selectedDateTitle = document.getElementById("selectedDateTitle");
+    const noDateMsg = document.getElementById("noDateMsg");
+    const eventFormWrap = document.getElementById("eventFormWrap");
+    const eventForm = document.getElementById("eventForm");
+    const eventInput = document.getElementById("eventInput");
+    const eventType = document.getElementById("eventType");
+    const yearlyCheck = document.getElementById("yearlyCheck");
+    const eventList = document.getElementById("eventList");
+
+    // Fill month dropdown once
+    monthNames.forEach((name, i) => {
+      const opt = document.createElement("option");
+      opt.value = i;
+      opt.textContent = name;
+      monthSelect.appendChild(opt);
+    });
+
+    function updateJumpControls() {
+      monthSelect.value = currentMonth;
+      yearInput.value = currentYear;
+    }
+
+    function goToMonth(year, month, day = null) {
+      currentYear = year;
+      currentMonth = month;
+
+      if (day !== null) {
+        selectedDate = new Date(year, month, day);
+      }
+
+      updateJumpControls();
+      renderCalendar();
+      renderEventsPanel();
+    }
+
+    function saveEvents() {
+      localStorage.setItem("calendarEvents", JSON.stringify(events));
+    }
+
+    function formatDate(year, month, day) {
+      return `${monthNames[month]} ${day}, ${year}`;
+    }
+
+    function getEventsForDay(year, month, day) {
+      return events.filter(ev => {
+        if (ev.yearly) return ev.month === month && ev.day === day;
+        return ev.year === year && ev.month === month && ev.day === day;
+      });
+    }
+
+    function renderEventsPanel() {
+      if (!selectedDate) {
+        selectedDateTitle.textContent = "Select a day";
+        noDateMsg.style.display = "block";
+        eventFormWrap.style.display = "none";
+        return;
+      }
+
+      const y = selectedDate.getFullYear();
+      const m = selectedDate.getMonth();
+      const d = selectedDate.getDate();
+      const dayEvents = getEventsForDay(y, m, d);
+
+      selectedDateTitle.textContent = formatDate(y, m, d);
+      noDateMsg.style.display = "none";
+      eventFormWrap.style.display = "block";
+      eventList.innerHTML = "";
+
+      if (dayEvents.length === 0) {
+        eventList.innerHTML = '<li style="color:#999;font-size:0.85rem;">No events yet</li>';
+      } else {
+        dayEvents.forEach(ev => {
+          const li = document.createElement("li");
+          li.className = "event-item";
+          li.style.borderLeftColor = COLORS[ev.type] || COLORS.other;
+          li.innerHTML = `
+            <div class="info">
+              <span class="title">${ev.title}</span>
+              <span class="meta">${ev.yearly ? "Repeats yearly" : "One-time"}</span>
+            </div>
+            <button type="button" aria-label="Delete">&times;</button>
+          `;
+          li.querySelector("button").addEventListener("click", () => {
+            events = events.filter(e => e.id !== ev.id);
+            saveEvents();
+            renderEventsPanel();
+            renderCalendar();
+          });
+          eventList.appendChild(li);
+        });
+      }
+    }
+
+    function renderCalendar() {
+      monthYearEl.textContent = `${monthNames[currentMonth]} ${currentYear}`;
+      daysGrid.innerHTML = "";
+
+      const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+      const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+      const daysInPrevMonth = new Date(currentYear, currentMonth, 0).getDate();
+
+      for (let i = firstDay - 1; i >= 0; i--) {
+        const el = document.createElement("div");
+        el.className = "day other-month";
+        el.textContent = daysInPrevMonth - i;
+        daysGrid.appendChild(el);
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const el = document.createElement("div");
+        el.className = "day";
+        el.textContent = day;
+
+        const dayEvents = getEventsForDay(currentYear, currentMonth, day);
+        if (dayEvents.length > 0) {
+          const dots = document.createElement("div");
+          dots.className = "event-dots";
+          dayEvents.slice(0, 3).forEach(ev => {
+            const dot = document.createElement("span");
+            dot.className = "event-dot";
+            dot.style.background = COLORS[ev.type] || COLORS.other;
+            dots.appendChild(dot);
+          });
+          el.appendChild(dots);
+        }
+
+        const isToday =
+          day === today.getDate() &&
+          currentMonth === today.getMonth() &&
+          currentYear === today.getFullYear();
+        if (isToday) el.classList.add("today");
+
+        if (
+          selectedDate &&
+          day === selectedDate.getDate() &&
+          currentMonth === selectedDate.getMonth() &&
+          currentYear === selectedDate.getFullYear()
+        ) {
+          el.classList.add("selected");
+        }
+
+        el.addEventListener("click", () => {
+          selectedDate = new Date(currentYear, currentMonth, day);
+          renderCalendar();
+          renderEventsPanel();
+        });
+
+        daysGrid.appendChild(el);
+      }
+
+      const remaining = 42 - daysGrid.children.length;
+      for (let day = 1; day <= remaining; day++) {
+        const el = document.createElement("div");
+        el.className = "day other-month";
+        el.textContent = day;
+        daysGrid.appendChild(el);
+      }
+
+      updateJumpControls();
+    }
+
+    // Navigation buttons
+    document.getElementById("prevBtn").addEventListener("click", () => {
+      currentMonth--;
+      if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+      renderCalendar();
+    });
+
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      currentMonth++;
+      if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+      renderCalendar();
+    });
+
+    // NEW: jump to month/year
+    document.getElementById("goBtn").addEventListener("click", () => {
+      const month = parseInt(monthSelect.value, 10);
+      const year = parseInt(yearInput.value, 10);
+      if (!isNaN(year) && year >= 1900 && year <= 2100) {
+        goToMonth(year, month);
+      }
+    });
+
+    // NEW: jump back to today
+    document.getElementById("todayBtn").addEventListener("click", () => {
+      selectedDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      goToMonth(today.getFullYear(), today.getMonth(), today.getDate());
+    });
+
+    // NEW: jump to exact date (e.g. 2026-09-13)
+    document.getElementById("dateGoBtn").addEventListener("click", () => {
+      if (!datePicker.value) return;
+      const [year, month, day] = datePicker.value.split("-").map(Number);
+      goToMonth(year, month - 1, day);
+    });
+
+    // Events
+    eventForm.addEventListener("submit", e => {
+      e.preventDefault();
+      if (!selectedDate) return;
+
+      const title = eventInput.value.trim();
+      if (!title) return;
+
+      events.push({
+        id: Date.now(),
+        title,
+        type: eventType.value,
+        year: selectedDate.getFullYear(),
+        month: selectedDate.getMonth(),
+        day: selectedDate.getDate(),
+        yearly: yearlyCheck.checked
+      });
+
+      saveEvents();
+      eventInput.value = "";
+      yearlyCheck.checked = eventType.value === "birthday";
+      renderEventsPanel();
+      renderCalendar();
+    });
+
+    eventType.addEventListener("change", () => {
+      if (eventType.value === "birthday") yearlyCheck.checked = true;
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(events, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "calendar-events.json";
+      a.click();
+    });
+
+    document.getElementById("importBtn").addEventListener("click", () => {
+      document.getElementById("importFile").click();
+    });
+
+    document.getElementById("importFile").addEventListener("change", e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          events = JSON.parse(reader.result);
+          saveEvents();
+          renderCalendar();
+          renderEventsPanel();
+          alert("Events imported!");
+        } catch {
+          alert("Invalid file.");
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    renderCalendar();
+  </script>
+</body>
+</html>
