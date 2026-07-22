@@ -386,24 +386,31 @@
     </div>
   </div>
 
+  <script src="src/calendar-logic.js"></script>
   <script>
-    const COLORS = {
-      birthday: "#e74c3c",
-      meeting: "#3498db",
-      reminder: "#f39c12",
-      other: "#9b59b6"
-    };
-
-    const monthNames = [
-      "January", "February", "March", "April", "May", "June",
-      "July", "August", "September", "October", "November", "December"
-    ];
+    const {
+      COLORS,
+      MONTH_NAMES: monthNames,
+      colorForType,
+      formatDate,
+      getEventsForDay: getEventsForDayImpl,
+      getPrevMonth,
+      getNextMonth,
+      parseDateInput,
+      isValidYear,
+      getCalendarGrid,
+      createEvent,
+      addEvent,
+      deleteEvent,
+      isToday,
+      parseStoredEvents
+    } = window.CalendarLogic;
 
     const today = new Date();
     let currentMonth = today.getMonth();
     let currentYear = today.getFullYear();
     let selectedDate = null;
-    let events = JSON.parse(localStorage.getItem("calendarEvents") || "[]");
+    let events = parseStoredEvents(localStorage.getItem("calendarEvents"));
 
     const monthYearEl = document.getElementById("monthYear");
     const daysGrid = document.getElementById("daysGrid");
@@ -449,15 +456,8 @@
       localStorage.setItem("calendarEvents", JSON.stringify(events));
     }
 
-    function formatDate(year, month, day) {
-      return `${monthNames[month]} ${day}, ${year}`;
-    }
-
     function getEventsForDay(year, month, day) {
-      return events.filter(ev => {
-        if (ev.yearly) return ev.month === month && ev.day === day;
-        return ev.year === year && ev.month === month && ev.day === day;
-      });
+      return getEventsForDayImpl(events, year, month, day);
     }
 
     function renderEventsPanel() {
@@ -484,7 +484,7 @@
         dayEvents.forEach(ev => {
           const li = document.createElement("li");
           li.className = "event-item";
-          li.style.borderLeftColor = COLORS[ev.type] || COLORS.other;
+          li.style.borderLeftColor = colorForType(ev.type);
           li.innerHTML = `
             <div class="info">
               <span class="title">${ev.title}</span>
@@ -493,7 +493,7 @@
             <button type="button" aria-label="Delete">&times;</button>
           `;
           li.querySelector("button").addEventListener("click", () => {
-            events = events.filter(e => e.id !== ev.id);
+            events = deleteEvent(events, ev.id);
             saveEvents();
             renderEventsPanel();
             renderCalendar();
@@ -507,21 +507,20 @@
       monthYearEl.textContent = `${monthNames[currentMonth]} ${currentYear}`;
       daysGrid.innerHTML = "";
 
-      const firstDay = new Date(currentYear, currentMonth, 1).getDay();
-      const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-      const daysInPrevMonth = new Date(currentYear, currentMonth, 0).getDate();
+      const grid = getCalendarGrid(currentYear, currentMonth);
 
-      for (let i = firstDay - 1; i >= 0; i--) {
+      grid.forEach(cell => {
         const el = document.createElement("div");
-        el.className = "day other-month";
-        el.textContent = daysInPrevMonth - i;
-        daysGrid.appendChild(el);
-      }
+        el.textContent = cell.day;
 
-      for (let day = 1; day <= daysInMonth; day++) {
-        const el = document.createElement("div");
+        if (!cell.inMonth) {
+          el.className = "day other-month";
+          daysGrid.appendChild(el);
+          return;
+        }
+
         el.className = "day";
-        el.textContent = day;
+        const day = cell.day;
 
         const dayEvents = getEventsForDay(currentYear, currentMonth, day);
         if (dayEvents.length > 0) {
@@ -530,17 +529,13 @@
           dayEvents.slice(0, 3).forEach(ev => {
             const dot = document.createElement("span");
             dot.className = "event-dot";
-            dot.style.background = COLORS[ev.type] || COLORS.other;
+            dot.style.background = colorForType(ev.type);
             dots.appendChild(dot);
           });
           el.appendChild(dots);
         }
 
-        const isToday =
-          day === today.getDate() &&
-          currentMonth === today.getMonth() &&
-          currentYear === today.getFullYear();
-        if (isToday) el.classList.add("today");
+        if (isToday(currentYear, currentMonth, day, today)) el.classList.add("today");
 
         if (
           selectedDate &&
@@ -558,29 +553,19 @@
         });
 
         daysGrid.appendChild(el);
-      }
-
-      const remaining = 42 - daysGrid.children.length;
-      for (let day = 1; day <= remaining; day++) {
-        const el = document.createElement("div");
-        el.className = "day other-month";
-        el.textContent = day;
-        daysGrid.appendChild(el);
-      }
+      });
 
       updateJumpControls();
     }
 
     // Navigation buttons
     document.getElementById("prevBtn").addEventListener("click", () => {
-      currentMonth--;
-      if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+      ({ year: currentYear, month: currentMonth } = getPrevMonth(currentYear, currentMonth));
       renderCalendar();
     });
 
     document.getElementById("nextBtn").addEventListener("click", () => {
-      currentMonth++;
-      if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+      ({ year: currentYear, month: currentMonth } = getNextMonth(currentYear, currentMonth));
       renderCalendar();
     });
 
@@ -588,7 +573,7 @@
     document.getElementById("goBtn").addEventListener("click", () => {
       const month = parseInt(monthSelect.value, 10);
       const year = parseInt(yearInput.value, 10);
-      if (!isNaN(year) && year >= 1900 && year <= 2100) {
+      if (isValidYear(year)) {
         goToMonth(year, month);
       }
     });
@@ -601,9 +586,9 @@
 
     // NEW: jump to exact date (e.g. 2026-09-13)
     document.getElementById("dateGoBtn").addEventListener("click", () => {
-      if (!datePicker.value) return;
-      const [year, month, day] = datePicker.value.split("-").map(Number);
-      goToMonth(year, month - 1, day);
+      const parsed = parseDateInput(datePicker.value);
+      if (!parsed) return;
+      goToMonth(parsed.year, parsed.month, parsed.day);
     });
 
     // Events
@@ -614,15 +599,14 @@
       const title = eventInput.value.trim();
       if (!title) return;
 
-      events.push({
-        id: Date.now(),
+      events = addEvent(events, createEvent({
         title,
         type: eventType.value,
         year: selectedDate.getFullYear(),
         month: selectedDate.getMonth(),
         day: selectedDate.getDate(),
         yearly: yearlyCheck.checked
-      });
+      }));
 
       saveEvents();
       eventInput.value = "";

@@ -1,0 +1,10 @@
+{
+  "name": "calander",
+  "version": "1.0.0",
+  "description": "A calendar with event management, plus unit tests for its core logic.",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "coverage": "node --test --experimental-test-coverage"
+  }
+}
