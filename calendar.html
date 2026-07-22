@@ -403,7 +403,35 @@
     let currentMonth = today.getMonth();
     let currentYear = today.getFullYear();
     let selectedDate = null;
-    let events = JSON.parse(localStorage.getItem("calendarEvents") || "[]");
+
+    const VALID_TYPES = ["birthday", "meeting", "reminder", "other"];
+
+    // Coerce arbitrary (possibly untrusted) input into a safe list of events.
+    function sanitizeEvents(raw) {
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .filter(ev => ev && typeof ev === "object")
+        .map(ev => ({
+          id: Number.isFinite(ev.id) ? ev.id : Date.now() + Math.random(),
+          title: String(ev.title ?? "").slice(0, 100),
+          type: VALID_TYPES.includes(ev.type) ? ev.type : "other",
+          year: Number.isInteger(ev.year) ? ev.year : null,
+          month: Number.isInteger(ev.month) && ev.month >= 0 && ev.month <= 11 ? ev.month : null,
+          day: Number.isInteger(ev.day) && ev.day >= 1 && ev.day <= 31 ? ev.day : null,
+          yearly: Boolean(ev.yearly)
+        }))
+        .filter(ev => ev.title && ev.month !== null && ev.day !== null && (ev.yearly || ev.year !== null));
+    }
+
+    function loadEvents() {
+      try {
+        return sanitizeEvents(JSON.parse(localStorage.getItem("calendarEvents") || "[]"));
+      } catch {
+        return [];
+      }
+    }
+
+    let events = loadEvents();
 
     const monthYearEl = document.getElementById("monthYear");
     const daysGrid = document.getElementById("daysGrid");
@@ -485,14 +513,26 @@
           const li = document.createElement("li");
           li.className = "event-item";
           li.style.borderLeftColor = COLORS[ev.type] || COLORS.other;
-          li.innerHTML = `
-            <div class="info">
-              <span class="title">${ev.title}</span>
-              <span class="meta">${ev.yearly ? "Repeats yearly" : "One-time"}</span>
-            </div>
-            <button type="button" aria-label="Delete">&times;</button>
-          `;
-          li.querySelector("button").addEventListener("click", () => {
+
+          const info = document.createElement("div");
+          info.className = "info";
+          const titleEl = document.createElement("span");
+          titleEl.className = "title";
+          titleEl.textContent = ev.title;
+          const metaEl = document.createElement("span");
+          metaEl.className = "meta";
+          metaEl.textContent = ev.yearly ? "Repeats yearly" : "One-time";
+          info.appendChild(titleEl);
+          info.appendChild(metaEl);
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.setAttribute("aria-label", "Delete");
+          delBtn.innerHTML = "&times;";
+
+          li.appendChild(info);
+          li.appendChild(delBtn);
+          delBtn.addEventListener("click", () => {
             events = events.filter(e => e.id !== ev.id);
             saveEvents();
             renderEventsPanel();
@@ -653,7 +693,7 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          events = JSON.parse(reader.result);
+          events = sanitizeEvents(JSON.parse(reader.result));
           saveEvents();
           renderCalendar();
           renderEventsPanel();
