@@ -403,7 +403,44 @@
     let currentMonth = today.getMonth();
     let currentYear = today.getFullYear();
     let selectedDate = null;
-    let events = JSON.parse(localStorage.getItem("calendarEvents") || "[]");
+
+    const STORAGE_KEY = "calendarEvents";
+
+    // Validate that a parsed value is a usable event object.
+    function isValidEvent(ev) {
+      return (
+        ev &&
+        typeof ev === "object" &&
+        typeof ev.title === "string" &&
+        typeof ev.month === "number" &&
+        typeof ev.day === "number" &&
+        (ev.yearly === true || typeof ev.year === "number")
+      );
+    }
+
+    // Keep only valid events and ensure every event has a stable id.
+    function sanitizeEvents(data) {
+      if (!Array.isArray(data)) {
+        throw new Error("Expected an array of events");
+      }
+      return data.filter(isValidEvent).map(ev => ({
+        ...ev,
+        id: ev.id != null ? ev.id : Date.now() + Math.random()
+      }));
+    }
+
+    function loadEvents() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      try {
+        return sanitizeEvents(JSON.parse(raw));
+      } catch (err) {
+        console.error("Failed to load saved events; starting empty.", err);
+        return [];
+      }
+    }
+
+    let events = loadEvents();
 
     const monthYearEl = document.getElementById("monthYear");
     const daysGrid = document.getElementById("daysGrid");
@@ -446,7 +483,14 @@
     }
 
     function saveEvents() {
-      localStorage.setItem("calendarEvents", JSON.stringify(events));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+        return true;
+      } catch (err) {
+        console.error("Failed to save events to localStorage.", err);
+        alert("Could not save your events. Storage may be full or unavailable.");
+        return false;
+      }
     }
 
     function formatDate(year, month, day) {
@@ -603,6 +647,15 @@
     document.getElementById("dateGoBtn").addEventListener("click", () => {
       if (!datePicker.value) return;
       const [year, month, day] = datePicker.value.split("-").map(Number);
+      if (
+        [year, month, day].some(Number.isNaN) ||
+        year < 1900 || year > 2100 ||
+        month < 1 || month > 12 ||
+        day < 1 || day > 31
+      ) {
+        alert("Please pick a valid date.");
+        return;
+      }
       goToMonth(year, month - 1, day);
     });
 
@@ -636,11 +689,18 @@
     });
 
     document.getElementById("exportBtn").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(events, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "calendar-events.json";
-      a.click();
+      try {
+        const blob = new Blob([JSON.stringify(events, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "calendar-events.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error("Failed to export events.", err);
+        alert("Could not export your events.");
+      }
     });
 
     document.getElementById("importBtn").addEventListener("click", () => {
@@ -653,14 +713,24 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          events = JSON.parse(reader.result);
-          saveEvents();
+          const imported = sanitizeEvents(JSON.parse(reader.result));
+          const previous = events;
+          events = imported;
+          if (!saveEvents()) {
+            events = previous;
+            return;
+          }
           renderCalendar();
           renderEventsPanel();
-          alert("Events imported!");
-        } catch {
-          alert("Invalid file.");
+          alert(`Imported ${imported.length} event${imported.length === 1 ? "" : "s"}.`);
+        } catch (err) {
+          console.error("Failed to import events.", err);
+          alert("Invalid file: expected a JSON array of events.");
         }
+      };
+      reader.onerror = () => {
+        console.error("Failed to read import file.", reader.error);
+        alert("Could not read the selected file.");
       };
       reader.readAsText(file);
       e.target.value = "";
